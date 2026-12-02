@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/sfomuseum/go-blobcache"
+	"github.com/sfomuseum/go-blobcache/v2"
 )
 
 func TestFetchWithCache(t *testing.T) {

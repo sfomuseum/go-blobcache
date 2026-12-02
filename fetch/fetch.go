@@ -8,8 +8,8 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/sfomuseum/go-blobcache"
-	"github.com/sfomuseum/go-blobcache/open"
+	"github.com/sfomuseum/go-blobcache/v2"
+	"github.com/sfomuseum/go-blobcache/v2/open"
 )
 
 // FetchWithCacheOptions specifies optional behaviour for FetchWithCacheAndOptions.

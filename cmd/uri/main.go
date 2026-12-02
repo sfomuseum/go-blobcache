@@ -15,8 +15,8 @@ import (
 	_ "gocloud.dev/blob/memblob"
 	_ "gocloud.dev/blob/s3blob"
 
-	"github.com/sfomuseum/go-blobcache"
-	"github.com/sfomuseum/go-blobcache/fetch"
+	"github.com/sfomuseum/go-blobcache/v2"
+	"github.com/sfomuseum/go-blobcache/v2/fetch"
 	"github.com/sfomuseum/go-flags/flagset"
 )
 

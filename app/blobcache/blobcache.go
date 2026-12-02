@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sfomuseum/go-blobcache"
+	"github.com/sfomuseum/go-blobcache/v2"
 	"github.com/sfomuseum/go-flags/flagset"
 )
 

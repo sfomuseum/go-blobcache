@@ -4,7 +4,7 @@ Minimalist and opionated Go package implementing a "blob"-based cache using the 
 
 ## Documentation
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/sfomuseum/go-blobcache.svg)](https://pkg.go.dev/github.com/sfomuseum/go-blobcache)
+[![Go Reference](https://pkg.go.dev/badge/github.com/sfomuseum/go-blobcache/v2.svg)](https://pkg.go.dev/github.com/sfomuseum/go-blobcache/v2)
 
 ## Example
 
@@ -15,7 +15,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/sfomuseum/go-blobcache"
+	"github.com/sfomuseum/go-blobcache/v2"
 )
 
 func main() {

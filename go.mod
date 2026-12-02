@@ -1,4 +1,4 @@
-module github.com/sfomuseum/go-blobcache
+module github.com/sfomuseum/go-blobcache/v2
 
 go 1.27.4
 

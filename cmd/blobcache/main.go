@@ -6,7 +6,7 @@ import (
 	"context"
 	"log"
 
-	"github.com/sfomuseum/go-blobcache/app/blobcache"
+	"github.com/sfomuseum/go-blobcache/v2/app/blobcache"
 )
 
 func main() {
