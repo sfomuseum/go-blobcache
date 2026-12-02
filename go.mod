@@ -13,7 +13,7 @@ require (
 	github.com/whosonfirst/go-ioutil v1.0.2
 	gocloud.dev v0.49.0
 	golang.org/x/time v0.16.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.57.0
 )
 
 require (
