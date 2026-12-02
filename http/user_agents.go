@@ -12,9 +12,12 @@ import (
 
 // https://github.com/microlinkhq/top-user-agents/blob/master/src/index.json
 
+// user_agents_json is the embedded JSON array of user-agent strings.
+//
 //go:embed user_agents.json
 var user_agents_json []byte
 
+// user_agents lazily decodes user_agents_json exactly once.
 var user_agents = sync.OnceValues(func() ([]string, error) {
 
 	var agents []string
@@ -46,7 +49,9 @@ func RandomUserAgent() (string, error) {
 }
 
 // AssignRandomUserAgent sets the "User-Agent" header of the supplied
-// *net/http.Request to a randomly chosen user‑agent string.
+// *net/http.Request to a randomly chosen user‑agent string.  An error is
+// returned, and the request is left unchanged, if the list of user‑agents
+// can not be loaded.
 func AssignRandomUserAgent(req *net_http.Request) error {
 
 	ua, err := RandomUserAgent()

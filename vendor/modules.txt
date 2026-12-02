@@ -145,6 +145,9 @@ github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapp
 # github.com/aaronland/go-aws/v3 v3.7.3
 ## explicit; go 1.26.5
 github.com/aaronland/go-aws/v3/auth
+# github.com/aaronland/go-roster/v2 v2.0.0
+## explicit; go 1.18
+github.com/aaronland/go-roster/v2
 # github.com/aaronland/gocloud v1.3.6
 ## explicit; go 1.27.4
 github.com/aaronland/gocloud/blob/bucket
@@ -1004,8 +1007,8 @@ modernc.org/mathutil
 # modernc.org/memory v1.12.1
 ## explicit; go 1.23.0
 modernc.org/memory
-# modernc.org/sqlite v1.62.0
-## explicit; go 1.26.0
+# modernc.org/sqlite v1.57.0
+## explicit; go 1.25.0
 modernc.org/sqlite
 modernc.org/sqlite/lib
 modernc.org/sqlite/vtab

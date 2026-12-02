@@ -1,8 +1,9 @@
-module github.com/sfomuseum/go-blobcache
+module github.com/sfomuseum/go-blobcache/v2
 
 go 1.27.4
 
 require (
+	github.com/aaronland/go-roster/v2 v2.0.0
 	github.com/aaronland/gocloud v1.3.6
 	github.com/dustin/go-humanize v1.1.0
 	github.com/hashicorp/go-retryablehttp v0.7.8
@@ -12,7 +13,7 @@ require (
 	github.com/whosonfirst/go-ioutil v1.0.2
 	gocloud.dev v0.49.0
 	golang.org/x/time v0.16.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.57.0
 )
 
 require (

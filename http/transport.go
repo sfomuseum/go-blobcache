@@ -17,8 +17,10 @@ import (
 // request rate.  The limiter is safe for concurrent use, so a
 // ThrottledTransport can be shared by many goroutines.
 type ThrottledTransport struct {
+	// roundTripperWrap is the transport that performs the network I/O.
 	roundTripperWrap net_http.RoundTripper
-	ratelimiter      *rate.Limiter
+	// ratelimiter controls how often requests are allowed to proceed.
+	ratelimiter *rate.Limiter
 }
 
 // RoundTrip implements the net/http.RoundTripper interface.
@@ -47,8 +49,7 @@ func (c *ThrottledTransport) RoundTrip(r *net_http.Request) (*net_http.Response,
 //	               block.  Think of it as the “burst” capacity of the
 //	               limiter.
 //	transportWrap – the underlying RoundTripper that actually
-//	               performs the network I/O.  If nil, http.DefaultTransport
-//	               is used.
+//	               performs the network I/O.  It must not be nil.
 //
 // The returned value implements net/http.RoundTripper and can be
 // assigned to http.Client.Transport.

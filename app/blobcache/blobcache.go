@@ -9,15 +9,24 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sfomuseum/go-blobcache"
+	"github.com/sfomuseum/go-blobcache/v2"
 	"github.com/sfomuseum/go-flags/flagset"
 )
 
+// Run creates the default flag set (see DefaultFlagSet), parses the
+// command line and executes the requested action. It is equivalent to
+// calling RunWithFlagSet with the result of DefaultFlagSet.
 func Run(ctx context.Context) error {
 	fs := DefaultFlagSet()
 	return RunWithFlagSet(ctx, fs)
 }
 
+// RunWithFlagSet parses fs, opens the BlobCache defined by the -cache-uri
+// flag and executes the operation named by the -action flag: "get" writes
+// the cached value for -key to os.Stdout, "set" stores -data under -key,
+// "unset" removes -key, and "index" and "prune" index and prune the cache
+// respectively. An error is returned if the cache can not be created, the
+// action fails, or the action is invalid or unsupported.
 func RunWithFlagSet(ctx context.Context, fs *flag.FlagSet) error {
 
 	flagset.Parse(fs)

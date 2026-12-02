@@ -1,3 +1,5 @@
+// Command uri fetches the resource identified by the -uri flag, using the
+// BlobCache defined by -cache-uri, and writes its contents to os.Stdout.
 package main
 
 import (
@@ -13,8 +15,8 @@ import (
 	_ "gocloud.dev/blob/memblob"
 	_ "gocloud.dev/blob/s3blob"
 
-	"github.com/sfomuseum/go-blobcache"
-	"github.com/sfomuseum/go-blobcache/http"
+	"github.com/sfomuseum/go-blobcache/v2"
+	"github.com/sfomuseum/go-blobcache/v2/fetch"
 	"github.com/sfomuseum/go-flags/flagset"
 )
 
@@ -26,8 +28,8 @@ func main() {
 
 	fs := flagset.NewFlagSet("cache")
 
-	fs.StringVar(&cache_uri, "cache-uri", "mem://", "...")
-	fs.StringVar(&uri, "uri", "", "...")
+	fs.StringVar(&cache_uri, "cache-uri", "mem://", "A valid blobcache.BlobCache URI constructor.")
+	fs.StringVar(&uri, "uri", "", "The URI of the resource to fetch (and cache).")
 	fs.BoolVar(&verbose, "verbose", false, "Enable verbose (debug) logging.")
 
 	flagset.Parse(fs)
@@ -47,7 +49,7 @@ func main() {
 
 	defer c.Close()
 
-	r, err := http.GetWithCache(ctx, c, uri)
+	r, err := fetch.FetchWithCache(ctx, c, uri)
 
 	if err != nil {
 		log.Fatalf("Failed to get with cache, %v", err)
