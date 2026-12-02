@@ -65,8 +65,19 @@ func NewRetryableClient() *retryablehttp.Client {
 	}
 
 	cl.ErrorHandler = func(rsp *net_http.Response, err error, tries int) (*net_http.Response, error) {
-		slog.Error("Retry error", "url", rsp.Request.URL.String(), "tries", tries, "error", err)
-		rsp.Request.Body.Close()
+		if rsp == nil {
+			slog.Error("Retry error", "tries", tries, "error", err)
+			return nil, err
+		}
+
+		if rsp.Request != nil {
+			slog.Error("Retry error", "url", rsp.Request.URL.String(), "tries", tries, "error", err)
+
+			if rsp.Request.Body != nil {
+				rsp.Request.Body.Close()
+			}
+		}
+
 		return rsp, err
 	}
 

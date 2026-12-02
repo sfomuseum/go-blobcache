@@ -197,6 +197,7 @@ func NewBlobCache(ctx context.Context, uri string) (*BlobCache, error) {
 		index_db, err = setupBlobCacheIndex(ctx, index_dsn)
 
 		if err != nil {
+			b.Close()
 			return nil, err
 		}
 	}
@@ -272,7 +273,13 @@ func (c *BlobCache) Get(ctx context.Context, key string) (io.ReadSeekCloser, err
 		return nil, CacheMiss
 	}
 
-	return c.bucket.NewReader(ctx, path, nil)
+	r, err := c.bucket.NewReader(ctx, path, nil)
+
+	if err != nil {
+		return nil, err
+	}
+
+	return r, nil
 }
 
 // Set writes the data from r into the cache under the given key,
@@ -287,7 +294,12 @@ func (c *BlobCache) Set(ctx context.Context, key string, r io.Reader) error {
 	}
 
 	path := c.derivePathFromKey(key)
-	wr, err := c.bucket.NewWriter(ctx, path, nil)
+
+	// Cancelling the writer's context aborts an incomplete write.
+	wctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	wr, err := c.bucket.NewWriter(wctx, path, nil)
 
 	if err != nil {
 		return fmt.Errorf("Failed to create new writer for key, %w", err)
@@ -296,6 +308,8 @@ func (c *BlobCache) Set(ctx context.Context, key string, r io.Reader) error {
 	sz, err := io.Copy(wr, r)
 
 	if err != nil {
+		cancel()
+		wr.Close()
 		return fmt.Errorf("Failed to write cache item, %w", err)
 	}
 
@@ -305,12 +319,15 @@ func (c *BlobCache) Set(ctx context.Context, key string, r io.Reader) error {
 		return fmt.Errorf("Failed to close cache item after writing, %w", err)
 	}
 
+	// The index update must outlive the caller's context.
+	idx_ctx := context.WithoutCancel(ctx)
+
 	go func() {
 
 		now := time.Now()
 		ts := now.Unix()
 
-		err := c.addToIndex(ctx, path, sz, ts)
+		err := c.addToIndex(idx_ctx, path, sz, ts)
 
 		if err != nil {
 			slog.Warn("Failed to add item to index", "path", path, "error", err)
@@ -336,9 +353,12 @@ func (c *BlobCache) Unset(ctx context.Context, key string) error {
 		return err
 	}
 
+	// The index update must outlive the caller's context.
+	idx_ctx := context.WithoutCancel(ctx)
+
 	go func() {
 
-		err := c.removeFromIndex(ctx, path)
+		err := c.removeFromIndex(idx_ctx, path)
 
 		if err != nil {
 			slog.Warn("Failed to remove item from index", "path", path, "error", err)
@@ -384,8 +404,12 @@ func (c *BlobCache) Close() error {
 
 // Attributes returns the blob.Attributes for the cached item identified by key.
 // If the key does not exist, CacheMiss is returned. Unlike the other methods,
-// Attributes must not be called on a "null" cache, which has no bucket.
+// Attributes always returns CacheMiss for "null" caches.
 func (c *BlobCache) Attributes(ctx context.Context, key string) (*blob.Attributes, error) {
+
+	if c.bucket == nil {
+		return nil, CacheMiss
+	}
 
 	path := c.derivePathFromKey(key)
 

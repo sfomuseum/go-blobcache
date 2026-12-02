@@ -151,6 +151,10 @@ func getWithCache(ctx context.Context, opts *FetchWithCacheOptions, r io.ReadSee
 		return r, nil
 	}
 
+	if r != nil {
+		r.Close()
+	}
+
 	return r2, nil
 }
 
@@ -172,12 +176,14 @@ func fetchFromSource(ctx context.Context, opts *FetchWithCacheOptions) (io.ReadS
 	err = opts.BlobCache.Set(ctx, uri, r)
 
 	if err != nil {
+		r.Close()
 		return nil, fmt.Errorf("Failed to set cache item, %w", err)
 	}
 
 	_, err = r.Seek(0, 0)
 
 	if err != nil {
+		r.Close()
 		return nil, fmt.Errorf("Failed to rewind ReadSeekCloser, %w", err)
 	}
 
