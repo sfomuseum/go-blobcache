@@ -12,20 +12,21 @@ import (
 	"github.com/sfomuseum/go-blobcache/open"
 )
 
-// FetchWithCacheOptions specifies optional behaviour for GetWithCache.
+// FetchWithCacheOptions specifies optional behaviour for FetchWithCacheAndOptions.
 type FetchWithCacheOptions struct {
 	// CheckLastModTime indicates whether the function should perform a
 	// request to determine if the cached copy is still up‑to‑date.
 	CheckLastModTime bool
-	// The BlobCache instance used to store and retrieve cached items.
+	// BlobCache is the BlobCache instance used to store and retrieve cached items.
 	BlobCache *blobcache.BlobCache
-	// Opener...
+	// Opener is the open.Opener used to read the resource (and its last
+	// modification time) from its source. Its URI is used as the cache key.
 	Opener open.Opener
 }
 
-// FetchWithCache attempts to fetch a resource identified by uri from the
-// supplied BlobCache returning a []byte array. If the resource is not cached or the
-// cached copy is stale, it is fetched from the source and stored in the cache.
+// GetBytesWithCache behaves like FetchWithCache but returns the contents
+// of the resource as a []byte array. The underlying reader is closed before
+// the function returns.
 func GetBytesWithCache(ctx context.Context, c *blobcache.BlobCache, uri string) ([]byte, error) {
 
 	r, err := FetchWithCache(ctx, c, uri)
@@ -40,7 +41,10 @@ func GetBytesWithCache(ctx context.Context, c *blobcache.BlobCache, uri string) 
 
 // FetchWithCache attempts to fetch a resource identified by uri from the
 // supplied BlobCache.  If the resource is not cached or the cached copy
-// is stale, it is fetched from the source and stored in the cache.
+// is stale (the source was modified after the cached copy), it is fetched
+// from the source and stored in the cache. If the source can not be read
+// but a cached copy exists, the cached copy is returned. The caller is
+// responsible for closing the returned reader.
 func FetchWithCache(ctx context.Context, c *blobcache.BlobCache, uri string) (io.ReadSeekCloser, error) {
 
 	o, err := open.NewOpener(ctx, uri)
@@ -58,9 +62,10 @@ func FetchWithCache(ctx context.Context, c *blobcache.BlobCache, uri string) (io
 	return FetchWithCacheAndOptions(ctx, opts)
 }
 
-// FetchWithCache attempts to fetch a resource identified by uri from the
-// supplied BlobCache return a []byte array. If the resource is not cached or the
-// cached copy is stale, it is fetched from the source and stored in the cache.
+// FetchBytesWithCacheAndOptions behaves like FetchWithCacheAndOptions but
+// returns the contents of the resource as a []byte array. A new open.Opener
+// is created for uri and assigned to opts.Opener (replacing any existing
+// value). The underlying reader is closed before the function returns.
 func FetchBytesWithCacheAndOptions(ctx context.Context, opts *FetchWithCacheOptions, uri string) ([]byte, error) {
 
 	o, err := open.NewOpener(ctx, uri)
@@ -131,6 +136,8 @@ func FetchWithCacheAndOptions(ctx context.Context, opts *FetchWithCacheOptions) 
 	return r, nil
 }
 
+// getWithCache fetches the resource from its source and caches it. If that
+// fails and r (the previously cached copy) is not nil, r is returned instead.
 func getWithCache(ctx context.Context, opts *FetchWithCacheOptions, r io.ReadSeekCloser) (io.ReadSeekCloser, error) {
 
 	r2, err := fetchFromSource(ctx, opts)
@@ -138,7 +145,7 @@ func getWithCache(ctx context.Context, opts *FetchWithCacheOptions, r io.ReadSee
 	if err != nil {
 
 		if r == nil {
-			return nil, fmt.Errorf("Failed to retrieve from cache AND source")
+			return nil, fmt.Errorf("Failed to retrieve from cache AND source, %w", err)
 		}
 
 		return r, nil
@@ -147,6 +154,8 @@ func getWithCache(ctx context.Context, opts *FetchWithCacheOptions, r io.ReadSee
 	return r2, nil
 }
 
+// fetchFromSource opens the resource using opts.Opener, stores it in
+// opts.BlobCache and returns the reader rewound to the start.
 func fetchFromSource(ctx context.Context, opts *FetchWithCacheOptions) (io.ReadSeekCloser, error) {
 
 	uri := opts.Opener.URI()

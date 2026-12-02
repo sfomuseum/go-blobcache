@@ -1,3 +1,5 @@
+// Command blobcache performs get, set, unset, index and prune operations
+// against a BlobCache. Run it with -help for the list of flags.
 package main
 
 import (

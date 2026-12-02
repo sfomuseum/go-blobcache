@@ -27,40 +27,76 @@ import (
 // in the cache.
 var CacheMiss = errors.New("Cache miss")
 
-// Kilobyte, Megabyte and Gigabyte are convenience constants for
-// expressing cache size limits.
+// Kilobyte, Megabyte and Gigabyte are convenience constants, expressed in
+// bytes, for working with cache size limits.
 const (
+	// Kilobyte is the number of bytes in a kilobyte (1024).
 	Kilobyte = 1024
+	// Megabyte is the number of bytes in a megabyte (1024 * 1024).
 	Megabyte = 1024 * 1024
+	// Gigabyte is the number of bytes in a gigabyte (1024 * 1024 * 1024).
 	Gigabyte = 1024 * 1024 * 1024
 )
 
 // BlobCache is the main type exported by this package.  A BlobCache
-// holds a reference to a gocloud blob bucket, a ticker that drives
-// periodic pruning, a channel used to stop the ticker goroutine, and
-// configuration limits.  The cache also keeps a SQLite database that
-// stores the size and last‑access time of each cached item.
+// stores blobs in a gocloud.dev/blob bucket and tracks the size, access
+// count and modification time of each cached item in a SQLite index
+// database.  A background goroutine periodically prunes the cache to
+// enforce the configured maximum age and size.
+//
+// A BlobCache created with the "null" URI scheme has no bucket or index
+// and is a no-op: Get returns CacheMiss and Set, Unset, Index and Prune do
+// nothing.
+//
+// BlobCache instances should be created with NewBlobCache and released
+// with Close.
 type BlobCache struct {
-	bucket      *blob.Bucket
+	// bucket is the gocloud.dev/blob bucket where cached items are stored.
+	// It is nil for "null" caches.
+	bucket *blob.Bucket
+	// bucket_hash is the MD5 hash of the bucket URI. It namespaces this
+	// cache's records in the (potentially shared) index database.
 	bucket_hash string
-	ticker      *time.Ticker
-	done_ch     chan bool
-	max_age     uint64
-	max_size    uint64
-	index_db    *sql.DB
-	indexing    *atomic.Bool
-	indexed     *atomic.Bool
-	pruning     *atomic.Bool
+	// ticker triggers a call to Prune every 60 seconds. It is nil for "null" caches.
+	ticker *time.Ticker
+	// done_ch is used by Close to stop the pruning goroutine. It is nil for "null" caches.
+	done_ch chan bool
+	// max_age is the maximum age of cached items in seconds. A value of 0
+	// disables max age checks.
+	max_age uint64
+	// max_size is the maximum total size of cached items in bytes. A value
+	// of 0 disables max size checks.
+	max_size uint64
+	// index_db is the SQLite database holding the cache index. It is nil for "null" caches.
+	index_db *sql.DB
+	// indexing is true while an Index operation is in progress.
+	indexing *atomic.Bool
+	// indexed is true once an Index operation has completed successfully.
+	indexed *atomic.Bool
+	// pruning is true while a Prune operation is in progress.
+	pruning *atomic.Bool
 }
 
-// NewBlobCache creates a new BlobCache.  The URI passed in defines the
-// underlying bucket (for example, `file:///tmp/cache`).
-// Query parameters may be supplied to override the defaults:
+// NewBlobCache creates a new BlobCache and starts a background goroutine
+// that prunes the cache every 60 seconds. Callers should call Close when
+// finished with the cache.
 //
-//   - `max-age` – maximum age of cached items expressed as an ISO8601 duration string. For example "P1W" (1 week). If "-" then max age checks are disabled. Default is "-".).
-//   - `max-size` – maximum total cache size expressed as a string. For example "10GB". If "-" then max size checks are disabled. Default is "-"
-//   - `index-dsn` – SQLite DSN for the cache index. The default is to create a database
+// The URI passed in defines the underlying bucket and must use a scheme
+// supported by the gocloud.dev/blob packages compiled in to the binary
+// (for example, `file:///tmp/cache` or `mem://`). For `file://` URIs the
+// directory is created if it does not exist. The special scheme `null:`
+// creates a no-op cache that stores nothing.
+//
+// The following query parameters are removed from the URI before the bucket
+// is opened and may be used to override defaults:
+//
+//   - `max-age` – maximum age of cached items expressed as an ISO8601 duration string. For example "P1W" (1 week). If "-" then max age checks are disabled. Default is "-".
+//   - `max-size` – maximum total cache size expressed as a human readable string. For example "10GB". If "-" then max size checks are disabled. Default is "-".
+//   - `index-dsn` – SQLite DSN for the cache index. The default, ":default:", creates a database
 //     file in the user's cache directory under `blobcache/blobcache.db`.
+//
+// An error is returned if the URI or any of the query parameters can not be
+// parsed, or if the bucket or index database can not be opened.
 func NewBlobCache(ctx context.Context, uri string) (*BlobCache, error) {
 
 	u, err := url.Parse(uri)
@@ -216,7 +252,8 @@ func NewBlobCache(ctx context.Context, uri string) (*BlobCache, error) {
 }
 
 // Get retrieves the contents of the cache item identified by key.  If
-// the key is not present, CacheMiss is returned.
+// the key is not present (or the cache is a "null" cache), CacheMiss is
+// returned. The caller is responsible for closing the returned reader.
 func (c *BlobCache) Get(ctx context.Context, key string) (io.ReadSeekCloser, error) {
 
 	if c.bucket == nil {
@@ -238,9 +275,11 @@ func (c *BlobCache) Get(ctx context.Context, key string) (io.ReadSeekCloser, err
 	return c.bucket.NewReader(ctx, path, nil)
 }
 
-// Set writes the data from r into the cache under the given key.
-// The function returns immediately; a background goroutine updates the
-// index database with the size and timestamp of the new entry.
+// Set writes the data from r into the cache under the given key,
+// replacing any existing item. The data is written to the bucket before
+// the function returns; a background goroutine then updates the index
+// database with the size and timestamp of the new entry, so the index
+// may briefly lag behind the bucket. Set does nothing for "null" caches.
 func (c *BlobCache) Set(ctx context.Context, key string, r io.Reader) error {
 
 	if c.bucket == nil {
@@ -281,8 +320,9 @@ func (c *BlobCache) Set(ctx context.Context, key string, r io.Reader) error {
 	return nil
 }
 
-// Unset removes the cache item identified by key.  The removal is
-// immediate; the index database is updated asynchronously.
+// Unset removes the cache item identified by key from the bucket.  The
+// removal is immediate; the index database is updated asynchronously.
+// Unset does nothing for "null" caches.
 func (c *BlobCache) Unset(ctx context.Context, key string) error {
 
 	if c.bucket == nil {
@@ -308,8 +348,9 @@ func (c *BlobCache) Unset(ctx context.Context, key string) error {
 	return nil
 }
 
-// Close stops the background ticker goroutine and closes the underlying
-// bucket and index database.
+// Close stops the background pruning goroutine and closes the underlying
+// bucket and index database. The BlobCache must not be used after Close
+// has been called.
 func (c *BlobCache) Close() error {
 
 	if c.ticker != nil {
@@ -342,7 +383,8 @@ func (c *BlobCache) Close() error {
 }
 
 // Attributes returns the blob.Attributes for the cached item identified by key.
-// If the key does not exist, CacheMiss is returned.
+// If the key does not exist, CacheMiss is returned. Unlike the other methods,
+// Attributes must not be called on a "null" cache, which has no bucket.
 func (c *BlobCache) Attributes(ctx context.Context, key string) (*blob.Attributes, error) {
 
 	path := c.derivePathFromKey(key)
@@ -361,9 +403,9 @@ func (c *BlobCache) Attributes(ctx context.Context, key string) (*blob.Attribute
 }
 
 // derivePathFromKey turns a key into a path suitable for storage in the
-// underlying bucket.  Keys that are valid URLs are expanded to include
-// the host component; all other keys are hashed and placed in a
-// directory tree derived from the hash.
+// underlying bucket.  The path is a directory tree derived from the
+// hash of the key (see deriveTreeFromKey). If the key can be parsed as a
+// URL its host component is prepended to that path.
 func (c *BlobCache) derivePathFromKey(key string) string {
 
 	path := c.deriveTreeFromKey(key)
@@ -378,8 +420,8 @@ func (c *BlobCache) derivePathFromKey(key string) string {
 }
 
 // deriveTreeFromKey creates a deterministic directory tree from a key.
-// The key is first MD5‑hashed; the hash string is split into 6‑byte
-// segments and joined with the OS path separator.
+// The key is first MD5‑hashed; the hex‑encoded hash is split into
+// segments of up to 6 characters which are joined with the OS path separator.
 func (c *BlobCache) deriveTreeFromKey(key string) string {
 
 	input := hashKey(key)

@@ -14,7 +14,6 @@ package main
 import (
 	"context"
 	"os"
-	"log"
 
 	"github.com/sfomuseum/go-blobcache"
 )
@@ -28,8 +27,9 @@ func main() {
 
 	im_path := "/path/to/image.png"
 	im, _ := os.Open(im_path)
+	defer im.Close()
 	
-	_ cache.Set(ctx, im_path, im)
+	_ = cache.Set(ctx, im_path, im)
 
 	r, _ := cache.Get(ctx, im_path)
 	defer r.Close()
@@ -85,7 +85,7 @@ Please consult the [Google storage documentation](https://gocloud.dev/howto/blob
 Support for caching data using the Azure Blob Storage service. For example:
 
 ```
-azblob://my-blobcache"
+azblob://my-blobcache
 ```
 
 Please consult the [Azure storage documentation](https://gocloud.dev/howto/blob/#azure) for details.
@@ -96,15 +96,15 @@ In addition to the query parameters specific to the provider you choose, the fol
 
 | Name | Type | Required | Notes |
 | --- | --- | --- | --- |
-| max-age | string | No | The maximum age of cached items expressed as an ISO8601 duration string. For example "P1W" (1 week). If "-" then max age checks are disabled. Default is "-".. |
-| max-size | string | No | The maximum total cache size expressed as a string. For example "10GB". If "-" then max size checks are disabled. Default is "-". |
+| max-age | string | No | The maximum age of cached items expressed as an ISO8601 duration string. For example "P1W" (1 week). If "-" then max age checks are disabled. Default is "-". |
+| max-size | string | No | The maximum total cache size expressed as a string. For example "10GB" (decimal units, so 10,000,000,000 bytes; use "10GiB" for binary units). If "-" then max size checks are disabled. Default is "-". |
 | index-dsn | string | No | A valid SQLite DSN string used to create a local database to track (and remove) cached items. Default is ":default:" which creates a `blobcache/blobcache.db` file in the current user's "cache" directory. |
 
 ## Pruning cached items
 
 This package maintains a separate index of cached items in a (local) SQLite database. Items are added and removed from the index as they are added and removed from the cache. Internally, the index is checked every (60) seconds to determine whether cached items which are older than the configured maximum age should be removed or whether the overall cache size exceeds the configure limits.
 
-If a cache exceeds its size limits objects with the least amount of access and the oldest creation dates are removed first. This process continues until the cache no longer exceeds its size limits.
+If a cache exceeds its size limits objects with the least amount of access and the oldest modification times are removed first. This process continues until the cache no longer exceeds its size limits.
 
 If you need to repopulate an index from an existing blobcache you can run the `blobcache -action index` command described below.
 
@@ -168,7 +168,7 @@ $> ./bin/blobcache -cache-uri file:///usr/local/data/blobcache -verbose -action 
 #### blobcache index
 
 ```
-$./bin/blobcache -cache-uri file:///usr/local/data/blobcache -verbose -action index
+$> ./bin/blobcache -cache-uri file:///usr/local/data/blobcache -verbose -action index
 2026/04/30 11:38:19 DEBUG Verbose logging enabled
 2026/04/30 11:38:19 DEBUG Set up index database dsn=:default:
 2026/04/30 11:38:19 DEBUG Result blobcache index DSN dsn="/Users/example/Library/Caches/blobcache/blobcache.db?cache=shared"

@@ -18,14 +18,17 @@ import (
 	sfom_sql "github.com/sfomuseum/go-database/sql"
 )
 
+// blobCacheTableSchema is the SQL used to create the `blobcache` index
+// table. It is embedded from blobcache_schema.txt.
+//
 //go:embed blobcache_schema.txt
 var blobCacheTableSchema string
 
 // removeObjectsStopFunc is a callback that determines whether
-// pruning should stop after a particular object has been removed.
+// removeObjects should stop after a particular object has been removed.
 // The function receives the context, the key of the removed object,
-// and either its size or modification time depending on the pruning
-// strategy.  It should return true to stop pruning.
+// and the size of that object in bytes.  It should return true to stop
+// removing objects.
 type removeObjectsStopFunc func(context.Context, string, uint64) bool
 
 // hashKey returns the MD5 digest of the supplied key as a hex string.
@@ -39,8 +42,8 @@ func hashKey(key string) string {
 // stores the cache index.  If the supplied DSN is ":default:" the
 // function creates a file in the user's cache directory under
 // `blobcache/blobcache.db`.  The function configures the SQLite
-// PRAGMA settings, ensures the `blobcache` table exists, and
-// returns the opened *sql.DB.
+// PRAGMA settings, limits the database to a single open connection,
+// ensures the `blobcache` table exists, and returns the opened *sql.DB.
 func setupBlobCacheIndex(ctx context.Context, index_dsn string) (*sql.DB, error) {
 
 	if index_dsn == ":default:" {
@@ -99,9 +102,11 @@ func setupBlobCacheIndex(ctx context.Context, index_dsn string) (*sql.DB, error)
 	return index_db, err
 }
 
-// addToIndex inserts or replaces the record for the supplied key
-// in the cache index.  The size and modification time are stored
-// as integer seconds.
+// addToIndex inserts the record for the supplied key (the bucket path)
+// in the cache index.  If a record already exists its access count is
+// incremented and its size and modification time are updated.  The
+// modification time is stored as Unix seconds. It does nothing if the
+// cache has no index database.
 func (c *BlobCache) addToIndex(ctx context.Context, key string, size int64, modtime int64) error {
 
 	if c.index_db == nil {
@@ -114,8 +119,9 @@ func (c *BlobCache) addToIndex(ctx context.Context, key string, size int64, modt
 	return err
 }
 
-// removeFromIndex deletes the record for the supplied key from
-// the cache index.
+// removeFromIndex deletes the record for the supplied key (the bucket
+// path) from the cache index. It does nothing if the cache has no index
+// database.
 func (c *BlobCache) removeFromIndex(ctx context.Context, key string) error {
 
 	if c.index_db == nil {
@@ -127,9 +133,11 @@ func (c *BlobCache) removeFromIndex(ctx context.Context, key string) error {
 }
 
 // Index synchronises the cache index with the underlying bucket.
-// It walks the bucket, adding new items, and removes any index entries
-// that no longer exist in the bucket.  The function is safe to run
-// concurrently – it uses atomic flags to prevent overlapping runs.
+// It walks the bucket, adding items that are missing from the index and
+// deleting items older than the configured max-age (if enabled), then removes any index
+// entries that no longer exist in the bucket.  If an indexing run is
+// already in progress the function returns nil immediately, so it is safe
+// to call concurrently. It does nothing for "null" caches.
 func (c *BlobCache) Index(ctx context.Context) error {
 
 	if c.bucket == nil {
@@ -258,9 +266,13 @@ func (c *BlobCache) Index(ctx context.Context) error {
 }
 
 // Prune removes cached objects that are older than the configured
-// max‑age or that cause the total size to exceed max‑size.
-// It uses the index to determine which objects to delete and updates
-// the index as it removes entries.
+// max-age and then, if the total size of the cache exceeds the configured
+// max-size, removes the least frequently accessed (and then oldest) objects
+// until the cache is within its size limit.  Either check is skipped if its
+// limit is disabled.  It uses the index to determine which objects to
+// delete and updates the index as it removes entries. Prune returns nil
+// without doing anything if indexing or pruning is already in progress, or
+// for "null" caches.
 func (c *BlobCache) Prune(ctx context.Context) error {
 
 	if c.bucket == nil {
@@ -370,10 +382,11 @@ func (c *BlobCache) Prune(ctx context.Context) error {
 	return nil
 }
 
-// removeObjects deletes objects from the cache based on the supplied
-// query.  The stopFunc callback can be used to abort the loop early
-// (for example, when the size limit has been met).  The function
-// returns the number of objects it attempted to delete.
+// removeObjects deletes objects from the bucket and the index based on
+// the supplied query, which must select the columns `key` and `size`.
+// After each object is removed stopFunc is called and, if it returns
+// true, no further objects are removed.  The function returns the number
+// of objects selected by the query.
 func (c *BlobCache) removeObjects(ctx context.Context, stopFunc removeObjectsStopFunc, q string, args ...any) (int, error) {
 
 	logger := slog.Default()
@@ -458,6 +471,12 @@ func (c *BlobCache) removeObjects(ctx context.Context, stopFunc removeObjectsSto
 	return len(objects), nil
 }
 
+// walkCache iterates over every non-directory object in the bucket on
+// behalf of Index. Each key found is removed from objects_map, so that
+// any keys remaining afterwards are in the index but no longer in the
+// bucket. Objects older than the max-age (if enabled) are deleted, and objects missing
+// from the index are added to it. The size (in bytes) and count of
+// retained objects are reported on size_ch and count_ch respectively.
 func (c *BlobCache) walkCache(ctx context.Context, objects_map *sync.Map, size_ch chan int64, count_ch chan int64) error {
 
 	logger := slog.Default()
@@ -495,7 +514,7 @@ func (c *BlobCache) walkCache(ctx context.Context, objects_map *sync.Map, size_c
 
 			_, exists := objects_map.LoadAndDelete(obj.Key)
 
-			if uint64(now.Unix())-c.max_age > uint64(ts) {
+			if c.max_age > 0 && uint64(now.Unix())-c.max_age > uint64(ts) {
 
 				logger.Debug("Key triggers max age, schedule for removal", "mod time", obj.ModTime)
 

@@ -20,30 +20,36 @@ func TestFetchWithCache(t *testing.T) {
 		t.Fatalf("Failed to create blobcache, %v", err)
 	}
 
-	uri := "https://static.sfomuseum.org/media/152/784/368/7/1527843687_4UP45I9W4Gt87hNytE7ZUFD2fZGJjCl3_n.jpg"
-
-	r, err := FetchWithCache(ctx, c, uri)
-
-	if err != nil {
-		t.Fatalf("Failed to get with cache, %v", err)
+	tests := []string{
+		"https://static.sfomuseum.org/media/152/784/368/7/1527843687_4UP45I9W4Gt87hNytE7ZUFD2fZGJjCl3_n.jpg",
+		"../fixtures/1527843687_4UP45I9W4Gt87hNytE7ZUFD2fZGJjCl3_n.jpg",
 	}
 
-	defer r.Close()
+	for _, uri := range tests {
 
-	body, err := io.ReadAll(r)
+		r, err := FetchWithCache(ctx, c, uri)
 
-	if err != nil {
-		t.Fatalf("Failed to read URI body, %v", err)
-	}
+		if err != nil {
+			t.Fatalf("Failed to get '%s' with cache, %v", uri, err)
+		}
 
-	if len(body) == 0 {
-		t.Fatalf("Zero length body")
-	}
+		defer r.Close()
 
-	_, err = FetchWithCache(ctx, c, uri)
+		body, err := io.ReadAll(r)
 
-	if err != nil {
-		t.Fatalf("Failed to get with cache (twice), %v", err)
+		if err != nil {
+			t.Fatalf("Failed to read '%s' body, %v", uri, err)
+		}
+
+		if len(body) == 0 {
+			t.Fatalf("'%s' has zero length body", uri)
+		}
+
+		_, err = FetchWithCache(ctx, c, uri)
+
+		if err != nil {
+			t.Fatalf("Failed to get '%s' with cache (twice), %v", uri, err)
+		}
 	}
 
 }
