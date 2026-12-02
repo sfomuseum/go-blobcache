@@ -14,7 +14,7 @@ import (
 	_ "gocloud.dev/blob/s3blob"
 
 	"github.com/sfomuseum/go-blobcache"
-	"github.com/sfomuseum/go-blobcache/http"
+	"github.com/sfomuseum/go-blobcache/fetch"
 	"github.com/sfomuseum/go-flags/flagset"
 )
 
@@ -47,7 +47,7 @@ func main() {
 
 	defer c.Close()
 
-	r, err := http.GetWithCache(ctx, c, uri)
+	r, err := fetch.FetchWithCache(ctx, c, uri)
 
 	if err != nil {
 		log.Fatalf("Failed to get with cache, %v", err)

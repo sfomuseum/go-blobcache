@@ -3,6 +3,7 @@ module github.com/sfomuseum/go-blobcache
 go 1.27.4
 
 require (
+	github.com/aaronland/go-roster/v2 v2.0.0
 	github.com/aaronland/gocloud v1.3.6
 	github.com/dustin/go-humanize v1.1.0
 	github.com/hashicorp/go-retryablehttp v0.7.8

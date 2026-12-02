@@ -145,6 +145,9 @@ github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapp
 # github.com/aaronland/go-aws/v3 v3.7.3
 ## explicit; go 1.26.5
 github.com/aaronland/go-aws/v3/auth
+# github.com/aaronland/go-roster/v2 v2.0.0
+## explicit; go 1.18
+github.com/aaronland/go-roster/v2
 # github.com/aaronland/gocloud v1.3.6
 ## explicit; go 1.27.4
 github.com/aaronland/gocloud/blob/bucket
