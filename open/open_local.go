@@ -5,6 +5,7 @@ package open
 import (
 	"context"
 	"fmt"
+	"io"
 	_ "log/slog"
 	"net/url"
 	"os"
@@ -34,8 +35,10 @@ func NewLocalOpener(ctx context.Context, uri string) (Opener, error) {
 	}
 
 	switch u.Scheme {
-	case "", "file":
+	case "":
 		// pass
+	case "file":
+		uri = u.Path
 	default:
 		return nil, fmt.Errorf("Invalid scheme")
 	}
@@ -80,7 +83,7 @@ func (f *LocalOpener) LastModified(ctx context.Context) (time.Time, error) {
 	return info.ModTime(), nil
 }
 
-func (f *LocalOpener) Fetch(ctx context.Context) (any, error) {
+func (f *LocalOpener) Open(ctx context.Context) (io.ReadSeekCloser, error) {
 
 	return os.Open(f.path)
 }
